@@ -1,0 +1,51 @@
+services:
+  ollama:
+    image: ollama/ollama:latest
+    container_name: ernest-ollama
+    ports:
+      - "11435:11434"  # Different port to avoid conflict with host Ollama
+    volumes:
+      - ollama_data:/root/.ollama
+      - ./ollama-entrypoint.sh:/ollama-entrypoint.sh:ro,Z
+    environment:
+      # User-configurable model selection
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-gemma3n:e2b}
+      # Official Ollama performance settings
+      - OLLAMA_KEEP_ALIVE=5m
+      - OLLAMA_MAX_LOADED_MODELS=1
+      - OLLAMA_NUM_PARALLEL=1
+      - OLLAMA_FLASH_ATTENTION=false
+    entrypoint: ["/ollama-entrypoint.sh"]
+    restart: unless-stopped
+    
+  backend:
+    build:
+      context: ./backend
+    container_name: ernest-backend
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./data:/app/data:Z
+      - ${HOME}/Documents:/app/documents:ro,Z
+    environment:
+      PYTHONPATH: /app
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma3n:e2b}
+    depends_on:
+      - ollama
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: ernest-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      VITE_API_URL: http://localhost:8000
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  ollama_data:
